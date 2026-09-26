@@ -53,6 +53,15 @@ python iphone_organizer.py
 Every app with the same Target Folder name ends up in one folder. Decimal Target Order values slot
 an app between others (3.5 goes between 3 and 4).
 
+### Bulk delete apps
+
+Type `Delete` in an app's Target Page to uninstall it. Mark as many rows as you like. The preview
+lists them in red, and Push asks for a second confirmation that names them before anything is
+removed. It then uninstalls them one at a time, checks each is gone, and writes the new layout.
+Deleting also removes the app's data from the phone, and Restore Backup can't bring a deleted app
+back (reinstall it from the App Store). You don't need Apple Configurator or a device enrollment
+role for this.
+
 ### Let an AI assistant do the work
 
 You don't have to edit the workbook yourself. Once you've exported it, an AI coding assistant

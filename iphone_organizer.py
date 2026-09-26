@@ -40,7 +40,7 @@ from pymobiledevice3.services.springboard import SpringBoardServicesService
 
 import layout
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 HERE = Path(__file__).resolve().parent
 INI_PATH = HERE / "iphone_organizer.ini"
@@ -72,6 +72,8 @@ HOW_TO = [
     "Suggested Folder is based on the App Store category. Copy it into Target Folder where it fits.",
     "Apps in rows with a blank Current Page are only in the App Library today.",
     "Widgets can move between pages but can't go into folders or the dock.",
+    "Target Page = Delete uninstalls the app from the phone, with its data. Push asks you to confirm",
+    "    separately, and Restore Backup can't bring a deleted app back (reinstall it from the App Store).",
     "Rows sorted or filtered in Excel are fine. Don't delete rows or edit the Key column.",
 ]
 
@@ -495,13 +497,15 @@ class App:
                 page = None
             elif str(page).strip().lower() == "dock":
                 page = "Dock"
+            elif str(page).strip().lower() == "delete":
+                page = "Delete"
             else:
                 try:
                     page = int(float(page))
                     if page < 1:
                         raise ValueError
                 except ValueError:
-                    bad.append(f"Row {n} ({v[idx['Name']]}): Target Page '{page}' is not Dock, a page number, or blank.")
+                    bad.append(f"Row {n} ({v[idx['Name']]}): Target Page '{page}' is not Dock, Delete, a page number, or blank.")
                     continue
             order = v[idx["Target Order"]]
             try:
@@ -537,7 +541,12 @@ class App:
             before = await sb.get_icon_state()
         finally:
             await lockdown.close()
-        new_state, hidden, warnings, errors = layout.build(rows, before)
+        deletes = [r for r in rows if r["page"] == "Delete"]
+        rows = [r for r in rows if r["page"] != "Delete"]
+        kept_before = layout.without(before, {r["key"] for r in deletes})
+        new_state, hidden, warnings, errors = layout.build(rows, kept_before)
+        errors += [f"Widget '{r['name']}' can't be deleted. Remove it on the phone instead."
+                   for r in deletes if r["kind"] == "Widget"]
         for w in warnings:
             self.log(f"WARNING: {w}")
         for e in errors:
@@ -545,10 +554,12 @@ class App:
         if errors:
             self.log("Fix the errors above and try again. Nothing was sent to the phone.")
             return
-        summary = layout.summarize_changes(before, new_state)
+        summary = layout.summarize_changes(kept_before, new_state)
+        if deletes:
+            summary.append(f"Apps to DELETE from the phone: {len(deletes)}: " + ", ".join(r["name"] for r in deletes))
         for line in summary:
             self.log(line)
-        if layout.signature(new_state) == layout.signature(before):
+        if not deletes and layout.signature(new_state) == layout.signature(before):
             self.log("The workbook matches the phone's current layout. Nothing to change.")
             if push:
                 return
@@ -556,7 +567,7 @@ class App:
         if push:
             backup = self._backup(before, "before-push")
             self._ui(self.backup_var.set, str(backup))
-        self._ui(self._show_preview, before, new_state, hidden, summary + warnings, backup)
+        self._ui(self._show_preview, before, new_state, hidden, summary + warnings, backup, deletes)
 
     def _icon(self, bundle_id: str | None) -> tk.PhotoImage | None:
         if not bundle_id:
@@ -570,7 +581,12 @@ class App:
                 self.icon_cache[bundle_id] = None
         return self.icon_cache[bundle_id]
 
-    def _show_preview(self, before, new_state, hidden, notes, backup):
+    def _confirm_delete_text(self, deletes) -> str:
+        names = ", ".join(r["name"] for r in deletes[:30]) + (" ..." if len(deletes) > 30 else "")
+        return (f"Delete {len(deletes)} app(s) from the phone?\n\n{names}\n\nTheir data on the phone is deleted too. "
+                "Restore Backup can't bring them back; reinstall them from the App Store.")
+
+    def _show_preview(self, before, new_state, hidden, notes, backup, deletes=()):
         old = {r["key"]: (r["page"], r["folder"]) for r in layout.flatten(before)}
         changed = {r["key"] for r in layout.flatten(new_state) if old.get(r["key"]) != (r["page"], r["folder"])}
 
@@ -584,9 +600,13 @@ class App:
         btns.pack(side="bottom", fill="x")
         if backup:
             def do_push():
-                if messagebox.askokcancel("Push to iPhone", f"Write this layout to the phone?\n\nUndo with Restore Backup:\n{backup}", parent=win):
-                    win.destroy()
-                    self._run(self._push, new_state, hidden)
+                if not messagebox.askokcancel("Push to iPhone", f"Write this layout to the phone?\n\nUndo with Restore Backup:\n{backup}", parent=win):
+                    return
+                if deletes and not messagebox.askokcancel("Delete apps", self._confirm_delete_text(deletes),
+                                                          icon="warning", parent=win):
+                    return
+                win.destroy()
+                self._run(self._push, new_state, hidden, deletes)
             ttk.Button(btns, text="Push to iPhone", command=do_push).pack(side="left", padx=4)
         ttk.Button(btns, text="Close", command=win.destroy).pack(side="left", padx=4)
 
@@ -619,10 +639,16 @@ class App:
                     columnspan=per_row if pi == 0 else 1, sticky="nw", padx=6, pady=6)
             for n, it in enumerate(page):
                 self._tile(lf, it, changed).grid(row=n // 4, column=n % 4, padx=2, pady=2, sticky="n")
+        last_row = 2 + (len(new_state) - 2) // per_row
+        if deletes:
+            lf = tk.LabelFrame(inner, text=f"Apps to DELETE from the phone ({len(deletes)})", fg="#d33", padx=4, pady=4)
+            lf.grid(row=last_row, column=0, columnspan=per_row, sticky="nw", padx=6, pady=6)
+            tk.Label(lf, text=", ".join(sorted((r["name"] for r in deletes), key=str.lower)), fg="#d33",
+                     wraplength=1300, justify="left").pack()
+            last_row += 1
         if hidden:
-            rows = 2 + (len(new_state) - 2) // per_row
             lf = ttk.LabelFrame(inner, text=f"App Library only ({len(hidden)})", padding=4)
-            lf.grid(row=rows, column=0, columnspan=per_row, sticky="nw", padx=6, pady=6)
+            lf.grid(row=last_row, column=0, columnspan=per_row, sticky="nw", padx=6, pady=6)
             ttk.Label(lf, text=", ".join(sorted(hidden, key=str.lower)), wraplength=1300, justify="left").pack()
 
     def _tile(self, parent, it: dict, changed: set) -> tk.Frame:
@@ -651,9 +677,11 @@ class App:
         tk.Label(f, text=name[:22], wraplength=76, font=("Helvetica", 9), bg=f["bg"], **({"fg": "black"} if hot else {})).pack()
         return f
 
-    async def _push(self, new_state: list, hidden: list[str]):
+    async def _push(self, new_state: list, hidden: list[str], deletes=()):
         lockdown, sb = await self._connect()
         try:
+            if deletes and not await self._delete_apps(lockdown, deletes):
+                return
             self.log("Writing the new layout...")
             await sb.set_icon_state(new_state)
             await asyncio.sleep(3)
@@ -685,6 +713,26 @@ class App:
         if not diffs:
             self.log("  Every app is on the right page and in the right folder. Only the order within pages differs.")
         self.log("Use Restore Backup to go back to the previous layout if needed.")
+
+    async def _delete_apps(self, lockdown, deletes) -> bool:
+        """Uninstall apps one at a time. Returns False if stopped, so the layout isn't written."""
+        ip = InstallationProxyService(lockdown)
+        for n, r in enumerate(deletes, start=1):
+            if self.stop_flag.is_set():
+                self.log(f"Stopped. {len(deletes) - n + 1} app(s) not deleted, and the layout was not written.")
+                return False
+            self.log(f"Deleting {r['name']} ({r['bundle_id']}) [{n}/{len(deletes)}]...")
+            try:
+                await ip.uninstall(r["bundle_id"])
+            except Exception as e:
+                self.log(f"  Could not delete {r['name']}: {e}")
+        still = await ip.get_apps(application_type="Any", bundle_identifiers=[r["bundle_id"] for r in deletes])
+        gone = [r["name"] for r in deletes if r["bundle_id"] not in still]
+        self.log(f"Deleted {len(gone)} of {len(deletes)} app(s)." + (f" Deleted: {', '.join(gone)}" if gone else ""))
+        if still:
+            self.log("Still installed (iOS will put these back on a page): "
+                     + ", ".join(r["name"] for r in deletes if r["bundle_id"] in still))
+        return True
 
     async def _restore(self, path: Path):
         if not path.exists():
@@ -754,7 +802,7 @@ class Headless(App):
             return True
         return input(f"{title}: {msg}\nType y to continue: ").strip().lower() == "y"
 
-    def _show_preview(self, before, new_state, hidden, notes, backup):
+    def _show_preview(self, before, new_state, hidden, notes, backup, deletes=()):
         old = {r["key"]: (r["page"], r["folder"]) for r in layout.flatten(before)}
         changed = {r["key"] for r in layout.flatten(new_state) if old.get(r["key"]) != (r["page"], r["folder"])}
         print("\nPreview (* = changes page or folder)")
@@ -771,11 +819,14 @@ class Headless(App):
                 else:
                     mark = "*" if layout.item_key(it) in changed else " "
                     print(f" {mark}{it.get('displayName') or 'Widget'}")
+        if deletes:
+            print(f"\nApps to DELETE from the phone ({len(deletes)}): " + ", ".join(r["name"] for r in deletes))
         if hidden:
             print(f"\nApp Library only ({len(hidden)}): " + ", ".join(sorted(hidden, key=str.lower)))
         print()
-        if backup and self._ask("Push to iPhone", f"Write this layout to the phone? Undo with restore --backup {backup}"):
-            self.pending_push = (new_state, hidden)
+        if (backup and self._ask("Push to iPhone", f"Write this layout to the phone? Undo with restore --backup {backup}")
+                and (not deletes or self._ask("Delete apps", self._confirm_delete_text(deletes)))):
+            self.pending_push = (new_state, hidden, deletes)
         elif backup:
             self.log("Push cancelled. Nothing was sent to the phone.")
 

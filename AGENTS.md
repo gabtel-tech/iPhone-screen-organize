@@ -44,6 +44,9 @@ and you turn them into workbook edits, dry runs and pushes.
   position of its lowest-ordered member, and members are ordered by their own Target Order
   values. For a new folder after an existing one at 1.5, use 1.6 + n/1000 for its members.
 - Renaming a folder means changing Target Folder on all of its rows.
+- **Target Page = `Delete` uninstalls the app** and its data. Only mark apps the user named or
+  confirmed from a list you showed them. The dry run lists them as "Apps to DELETE", and Push asks
+  for a separate confirmation. Restore Backup can't reinstall deleted apps.
 
 ## iOS limits to respect
 

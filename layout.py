@@ -70,6 +70,23 @@ def items_by_key(state: list) -> dict[str, dict]:
     return out
 
 
+def without(state: list, keys: set) -> list:
+    """Copy of the icon state with the given item keys removed. Folders left empty are dropped."""
+    out = []
+    for page in state:
+        kept = []
+        for it in page:
+            if is_folder(it):
+                lists = [[m for m in sub if item_key(m) not in keys] for sub in it.get("iconLists", [])]
+                lists = [sub for sub in lists if sub]
+                if lists:
+                    kept.append({**it, "iconLists": lists})
+            elif item_key(it) not in keys:
+                kept.append(it)
+        out.append(kept)
+    return out
+
+
 def _page_sort(p) -> int:
     return 0 if p == "Dock" else int(p)
 

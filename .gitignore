@@ -4,6 +4,7 @@ json/
 excel/
 logs/
 icons/
+templates/
 *.ini
 
 # Local-only
@@ -15,4 +16,4 @@ __pycache__/
 ~$*.xlsx
 
 # Outreach drafts (not for the repo)
-docs/outreach-drafts.md
+docs/outreach-*.md

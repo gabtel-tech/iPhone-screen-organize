@@ -84,6 +84,35 @@ charge. It asks when an instruction is ambiguous, for example which borderline a
 You can also give it standing rules to remember, like "page 1 is off limits unless I say so" or
 "new folders go right after the last one I created".
 
+### Tell Claude to move an app (MCP server)
+
+`iphone_mcp.py` lets Claude Code move apps directly, without a workbook, on the iPhone or iPad
+attached by USB. Register it once on each Mac, then start a new session:
+
+```
+claude mcp add --scope user ios-home-screen -- ~/venvs/iPhone/bin/python "$PWD/iphone_mcp.py"
+```
+
+Then say things like:
+
+- "Where is the Red Cross app?"
+- "Move Blood Donor to the Healthcare folder."
+- "Make a Banking folder with Chase and PayPal."
+- "Undo that."
+- "Arrange this phone like my old phone."
+
+Each change is backed up, written, then read back to check it. It asks first if an app is already in
+a folder, if a full page means another app has to move, or if a group includes apps on page 1. It
+ignores devices on Wi-Fi and can't delete apps. Page, dock and folder sizes come from the device
+when it reports them. The window and workbook still assume iPhone sizes, so don't use them with an iPad.
+iPad support hasn't been tested on a real iPad yet. `python test_iphone_mcp.py` runs the server's
+tests against simulated devices, without a phone.
+
+**Copy another device's arrangement.** The server remembers each device's latest layout in `templates/`,
+so the one you copy from doesn't need to be attached. The dock isn't touched. The first two
+pages keep their places, later pages close up in the same order, and apps the other device doesn't have go on their own pages at
+the end. Apps are never installed or deleted. You see every planned page before anything changes.
+
 ### Without the window
 
 ```
@@ -125,6 +154,7 @@ your phone, so they are git-ignored:
 | `excel/` | Exported workbooks |
 | `json/` | Readable layout copies and cached App Store categories |
 | `icons/` | App icons pulled from the phone for the preview |
+| `templates/` | Each device's latest layout, for copying to another device |
 | `logs/` | A timestamped log of every run |
 
 ## License

@@ -15,6 +15,12 @@ and you turn them into workbook edits, dry runs and pushes.
   `iphone_organizer.ini` (`output_dir`). If that is blank, it goes next to the script.
 - Headless: `python iphone_organizer.py --headless {export,preview,push,restore}`.
 
+- `iphone_mcp.py` is an MCP server (`ios-home-screen`) for quick moves on the USB-attached iPhone or
+  iPad: `show_layout`, `find_app`, `move_apps`, `create_folder`,
+  `arrange_like` (copy another device's arrangement), `undo_last_change`. If its tools are
+  available, use them for simple moves and keep the workbook for bulk changes. The workbook and
+  window assume iPhone page sizes, so use only the MCP server for an iPad.
+
 ## Workflow for every change
 
 1. **Start from the newest workbook**, which should match the last push. If you're unsure,

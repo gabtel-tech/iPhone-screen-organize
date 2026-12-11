@@ -40,7 +40,7 @@ from pymobiledevice3.services.springboard import SpringBoardServicesService
 
 import layout
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 HERE = Path(__file__).resolve().parent
 INI_PATH = HERE / "iphone_organizer.ini"
@@ -336,7 +336,7 @@ class App:
 
     async def _connect(self):
         self.log("Connecting over USB...")
-        lockdown = await create_using_usbmux()
+        lockdown = await create_using_usbmux(connection_type="USB")
         info = lockdown.short_info
         self.log(f"Connected: {info.get('DeviceName')} ({info.get('ProductType')}), iOS {info.get('ProductVersion')}")
         return lockdown, SpringBoardServicesService(lockdown)
